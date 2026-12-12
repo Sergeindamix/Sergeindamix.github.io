@@ -1,0 +1,1579 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CS-32 Studio Web · Combos y Secuenciador para djay</title>
+<style>
+  :root {
+    --bg: #121417;
+    --panel: #1b1f24;
+    --panel-alt: #232830;
+    --border: #323945;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --accent: #3b82f6;
+    --accent-hover: #2563eb;
+    --green: #10b981;
+    --red: #ef4444;
+    --orange: #f59e0b;
+  }
+  * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-size: 13px; display: flex; flex-direction: column; height: 100vh; }
+  button, select, input {
+    background: var(--panel-alt); color: var(--text); border: 1px solid var(--border);
+    border-radius: 5px; padding: 5px 9px; font-size: 12px; cursor: pointer;
+  }
+  button:hover { background: #2d333d; border-color: #4b5563; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button.primary:hover { background: var(--accent-hover); }
+  button.danger { background: rgba(239,68,68,0.15); border-color: var(--red); color: #fca5a5; }
+  button.active { background: var(--green); border-color: var(--green); color: #052e16; font-weight: 700; }
+  button.rec-active { background: var(--red); border-color: var(--red); color: #fff; animation: pulse 1s infinite; }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
+  input[type="number"] { width: 65px; }
+  input[type="text"] { width: 170px; cursor: text; }
+
+  /* Top Hardware & Clock Bar */
+  .topbar {
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+    padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--border);
+  }
+  .group { display: flex; align-items: center; gap: 5px; padding-right: 10px; border-right: 1px solid var(--border); }
+  .group:last-child { border-right: none; }
+  .badge { padding: 2px 7px; border-radius: 10px; font-size: 11px; background: #2b313a; color: var(--muted); }
+  .badge.ok { background: rgba(16,185,129,0.2); color: #6ee7b7; }
+
+  /* Tabs */
+  .tabs { display: flex; background: var(--panel); padding: 0 12px; border-bottom: 1px solid var(--border); gap: 4px; }
+  .tab {
+    padding: 8px 16px; border: none; border-bottom: 2px solid transparent; background: transparent;
+    color: var(--muted); font-weight: 600; border-radius: 0;
+  }
+  .tab.active { color: var(--text); border-bottom-color: var(--accent); background: transparent; }
+
+  /* Main Layout */
+  .view { display: none; flex: 1; overflow: hidden; padding: 10px; gap: 10px; }
+  .view.active { display: flex; }
+
+  /* Sequencer Layout */
+  .sidebar { width: 230px; display: flex; flex-direction: column; gap: 8px; background: var(--panel); padding: 10px; border-radius: 8px; border: 1px solid var(--border); }
+  .combo-list { flex: 1; overflow-y: auto; border: 1px solid var(--border); border-radius: 5px; background: var(--bg); }
+  .combo-item { padding: 7px 10px; cursor: pointer; border-bottom: 1px solid #1e2229; display: flex; justify-content: space-between; }
+  .combo-item:hover { background: var(--panel-alt); }
+  .combo-item.selected { background: var(--accent); color: #fff; font-weight: 600; }
+  .row-btns { display: flex; gap: 4px; }
+  .row-btns button { flex: 1; }
+
+  .main-area { flex: 1; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+  /* Steps Table */
+  .table-wrap { max-height: 170px; overflow-y: auto; border: 1px solid var(--border); border-radius: 5px; margin-top: 6px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--border); }
+  th { background: var(--panel-alt); position: sticky; top: 0; color: var(--muted); }
+  tr:hover td { background: rgba(255,255,255,0.03); }
+  tr.selected td { background: rgba(59,130,246,0.2); }
+
+  /* Timeline Canvas */
+  .canvas-wrap { flex: 1; min-height: 190px; position: relative; background: #0d1014; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+  canvas { display: block; width: 100%; height: 100%; cursor: crosshair; }
+
+  /* Sampler & Looper Grids */
+  .pad-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; flex: 1; }
+  .pad-card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 10px; display: flex; flex-direction: column; justify-content: space-between; }
+  .pad-title { font-weight: 700; text-align: center; font-size: 13px; margin: 6px 0; color: #93c5fd; }
+  .looper-list { display: flex; flex-direction: column; gap: 8px; flex: 1; overflow-y: auto; }
+  .loop-row { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+  /* Status Bar */
+  .statusbar { padding: 5px 12px; background: var(--panel); border-top: 1px solid var(--border); color: var(--muted); font-size: 12px; display: flex; justify-content: space-between; }
+
+  /* Modal */
+  dialog { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 16px; width: 380px; }
+  dialog::backdrop { background: rgba(0,0,0,0.65); }
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0; }
+  .form-grid label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<!-- TOP HARDWARE & CLOCK BAR -->
+<div class="topbar">
+  <div class="group">
+    <button id="btnSerial" class="primary">🔌 Conectar CS-32 (Serial)</button>
+    <span id="serialStatus" class="badge">Desconectado</span>
+    <label>Salida MIDI:
+      <select id="midiOutSelect"><option value="">(Cargando MIDI...)</option></select>
+    </label>
+    <button id="btnRefreshMidi" title="Refrescar puertos MIDI">↻</button>
+  </div>
+
+  <div class="group">
+    <label>BPM <input type="number" id="bpmInput" min="40" max="220" step="0.5" value="120"></label>
+    <button id="btnTap">TAP</button>
+    <button id="btnLearnTap" title="Asignar botón CS-32">Aprender</button>
+    <button id="btnDownbeat">Compás 1 ▼</button>
+    <button id="btnLearnDown" title="Asignar botón CS-32">Aprender</button>
+    <label>Ajuste (ms) <input type="number" id="offsetInput" min="-300" max="300" step="5" value="0"></label>
+  </div>
+
+  <div class="group">
+    <label>Disparar en:
+      <select id="quantSelect">
+        <option value="0">Inmediato</option>
+        <option value="1">Siguiente tiempo</option>
+        <option value="4" selected>Siguiente compás</option>
+        <option value="16">Cada 4 compases</option>
+      </select>
+    </label>
+    <button id="btnLoadMapping" title="Cargar archivo .djayMidiMapping (XML/JSON)">📂 Mapeo djay</button>
+    <input type="file" id="fileMapping" accept=".djayMidiMapping,.plist,.xml,.json" hidden>
+  </div>
+</div>
+
+<!-- NAVIGATION TABS -->
+<div class="tabs">
+  <button class="tab active" data-tab="seq">SECUENCIADOR</button>
+  <button class="tab" data-tab="sampler">SAMPLER (Web Audio)</button>
+  <button class="tab" data-tab="looper">LIVE LOOPER (Web Audio)</button>
+</div>
+
+<!-- VIEW 1: SEQUENCER -->
+<div id="view-seq" class="view active">
+  <div class="sidebar">
+    <strong>Combos</strong>
+    <div id="comboList" class="combo-list"></div>
+    <div class="row-btns">
+      <button id="btnNewCombo">Nuevo</button>
+      <button id="btnDupCombo">Duplicar</button>
+      <button id="btnDelCombo" class="danger">Borrar</button>
+    </div>
+    <hr style="width:100%; border-color:var(--border); margin:4px 0;">
+    <button id="btnImportJson">📥 Importar combos JSON…</button>
+    <button id="btnExportOneJson">📤 Exportar combo actual…</button>
+    <button id="btnExportAllJson">📦 Exportar todos…</button>
+    <input type="file" id="fileImportJson" accept=".json" hidden>
+    <hr style="width:100%; border-color:var(--border); margin:4px 0;">
+    <div class="row-btns">
+      <button id="btnImportMid">Importar .mid</button>
+      <button id="btnExportMid">Exportar .mid</button>
+      <input type="file" id="fileImportMid" accept=".mid,.midi" hidden>
+    </div>
+  </div>
+
+  <div class="main-area">
+    <!-- Combo Header -->
+    <div class="card toolbar">
+      <label>Nombre <input type="text" id="comboName"></label>
+      <button id="btnLearnCombo">Botón CS-32…</button>
+      <button id="btnClearTrig">Quitar</button>
+      <span id="comboTrigLbl" class="badge">Disparador: sin asignar</span>
+
+      <div style="margin-left:auto; display:flex; gap:5px;">
+        <button id="btnFire" class="primary">▶ Disparar</button>
+        <button id="btnCrossfadeDeck">◀ Crossfader Deck 1</button>
+        <button id="btnStopAll" class="danger">■ Detener todo</button>
+      </div>
+    </div>
+
+    <!-- Loop & Repeat Settings -->
+    <div class="card toolbar">
+      <label>Repetir:
+        <select id="repeatSelect">
+          <option value="1">Una vez</option>
+          <option value="2">2 veces</option>
+          <option value="4">4 veces</option>
+          <option value="8">8 veces</option>
+          <option value="0">Infinito (hasta detener)</option>
+        </select>
+      </label>
+      <label>Ciclo (compases, 0 = auto): <input type="number" id="cycleInput" min="0" max="256" value="0"></label>
+      <span style="color:var(--muted)">Con repetición, pulsa de nuevo el disparador para detener.</span>
+    </div>
+
+    <!-- Steps Table -->
+    <div class="card">
+      <div class="toolbar">
+        <button id="btnAddStep">+ Añadir paso</button>
+        <button id="btnEditStep">Editar</button>
+        <button id="btnDelStep" class="danger">Quitar paso</button>
+
+        <span style="margin-left:12px;">Plantilla scratch:</span>
+        <select id="tplSelect"></select>
+        <select id="tplDeck"><option value="1">Deck 1</option><option value="2">Deck 2</option></select>
+        <select id="tplVia"><option value="volume">Volumen canal</option><option value="crossfader">Crossfader</option></select>
+        <button id="btnAddTpl">Añadir</button>
+      </div>
+
+      <div class="toolbar" style="margin-top:6px;">
+        <span>Rutina DJ:</span>
+        <select id="routineSelect">
+          <option value="jungle_full">Jungle · rutina completa (24 compases, bucle)</option>
+          <option value="jungle_split">Jungle · fases A, B, C y D por separado</option>
+          <option value="techno_full">Techno · rutina completa (32 compases, bucle)</option>
+          <option value="techno_split">Techno · fases A, B, C y D por separado</option>
+          <option value="juggle">Beat Juggle (bucle de 2 compases)</option>
+        </select>
+        <button id="btnAddRoutine">Agregar combo(s)</button>
+
+        <button id="btnFill34" style="margin-left:10px;">Decks 3 y 4 en huecos</button>
+        <button id="btnClear34">Quitar 3 y 4</button>
+      </div>
+
+      <div class="toolbar" style="margin-top:6px;">
+        <button id="btnRecToggle">● Grabar faders/rueda</button>
+        <label>Compases <input type="number" id="recBars" min="1" max="32" value="2"></label>
+        <button id="btnRecClear">Borrar grabación</button>
+        <span id="recStatus" style="color:var(--muted)">Sin grabación</span>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Acción</th><th>Inicio (compás · tiempo)</th><th>Duración (compases)</th><th>Desde %</th><th>Hasta %</th></tr>
+          </thead>
+          <tbody id="stepsBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Live Sequencer & Timeline -->
+    <div class="card" style="flex:1; display:flex; flex-direction:column;">
+      <div class="toolbar" style="margin-bottom:6px;">
+        <label><input type="checkbox" id="chkLive"> <strong>● Secuenciador en vivo</strong></label>
+        <label>Rejilla:
+          <select id="gridSelect">
+            <option value="1">1 tiempo</option>
+            <option value="0.5" selected>1/2 tiempo</option>
+            <option value="0.25">1/4 tiempo</option>
+          </select>
+        </label>
+        <label>Fila nueva: <select id="rowActionSelect"></select></label>
+        <button id="btnAddRow">+ Fila</button>
+        <label>Valor pintar % <input type="number" id="paintVal" min="0" max="100" step="5" value="100"></label>
+      </div>
+      <div class="canvas-wrap">
+        <canvas id="timeline"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- VIEW 2: SAMPLER -->
+<div id="view-sampler" class="view" style="flex-direction:column;">
+  <div class="card toolbar">
+    <strong>SAMPLE DECK · 8 PADS × 2 BANCOS</strong>
+    <label style="margin-left:12px;">Banco:
+      <select id="sampleBank"><option value="A">A</option><option value="B">B</option></select>
+    </label>
+    <label>Modo:
+      <select id="sampleMode">
+        <option value="ONE-SHOT">ONE-SHOT</option>
+        <option value="GATE">GATE</option>
+        <option value="LOOP">LOOP</option>
+      </select>
+    </label>
+    <label>Lanzar en:
+      <select id="sampleLaunch">
+        <option value="0">Inmediato</option>
+        <option value="0.5">1/8</option>
+        <option value="1">1 tiempo</option>
+        <option value="2">1/2 compás</option>
+        <option value="4">1 compás</option>
+      </select>
+    </label>
+    <label>Master <input type="range" id="sampleMaster" min="0" max="100" value="82"></label>
+    <button id="btnEnableMic">🎙️ Activar entrada de audio (Mic/Línea)</button>
+  </div>
+  <div id="padGrid" class="pad-grid"></div>
+</div>
+
+<!-- VIEW 3: LIVE LOOPER -->
+<div id="view-looper" class="view" style="flex-direction:column;">
+  <div class="card toolbar">
+    <strong>LIVE LOOP MATRIX · 5 PISTAS</strong>
+    <label style="margin-left:12px;">Compases:
+      <select id="loopBars"><option value="1">1</option><option value="2">2</option><option value="4" selected>4</option><option value="8">8</option></select>
+    </label>
+    <label>Iniciar en:
+      <select id="loopQuant"><option value="4">1 BAR</option><option value="2">1/2 BAR</option><option value="1">1 BEAT</option><option value="0">OFF</option></select>
+    </label>
+    <button id="btnLoopPlayAll" class="primary">▶ PLAY ALL</button>
+    <button id="btnLoopStopAll" class="danger">■ STOP ALL</button>
+    <button id="btnEnableMicLooper">🎙️ Activar entrada de audio</button>
+  </div>
+  <div id="looperList" class="looper-list"></div>
+</div>
+
+<!-- STATUS BAR -->
+<div class="statusbar">
+  <span id="statusText">Listo. Conecta el CS-32 y selecciona tu puerto MIDI virtual (loopMIDI / IAC).</span>
+  <span id="clockReadout">120.0 BPM · Fase: sin marcar</span>
+</div>
+
+<!-- STEP EDITOR MODAL -->
+<dialog id="stepModal">
+  <h3 style="margin-top:0;">Paso del combo</h3>
+  <label style="display:flex; flex-direction:column; gap:4px;">Acción
+    <select id="dlgAction"></select>
+  </label>
+  <div class="form-grid">
+    <label>Compás inicio <input type="number" id="dlgBar" min="1" max="256" value="1"></label>
+    <label>Tiempo inicio (1 - 4.75) <input type="number" id="dlgBeat" min="1" max="4.75" step="0.25" value="1"></label>
+    <label>Duración (compases) <input type="number" id="dlgDur" min="0" max="256" step="0.25" value="0"></label>
+    <label>Desde (%) <input type="number" id="dlgV0" min="0" max="100" step="5" value="0"></label>
+    <label>Hasta (%) <input type="number" id="dlgV1" min="0" max="100" step="5" value="100"></label>
+  </div>
+  <div style="display:flex; justify-content:flex-end; gap:8px;">
+    <button id="dlgCancel">Cancelar</button>
+    <button id="dlgOk" class="primary">Aceptar</button>
+  </div>
+</dialog>
+
+<script>
+(() => {
+  // =========================================================================
+  // 1. CONSTANTS & DEFAULT DJAY MAPPING (Reemplazo de cs32_mapgen.py)
+  // =========================================================================
+  const BEATS_PER_BAR = 4;
+  const RAMP_RES = 8;
+  const BUTTON_CHANNELS = [13, 14];
+
+  const DEFAULT_PRESETS = {
+    "turntable1.playPause": [13, 1], "turntable2.playPause": [13, 2],
+    "turntable3.playPause": [13, 3], "turntable4.playPause": [13, 4],
+    "turntable1.cueOrJumpIfAlreadySetStart": [13, 5], "turntable2.cueOrJumpIfAlreadySetStart": [13, 6],
+    "turntable1.cueOrJumpIfAlreadySet1": [13, 7], "turntable1.cueOrJumpIfAlreadySet2": [13, 8], "turntable1.cueOrJumpIfAlreadySet3": [13, 9],
+    "turntable2.cueOrJumpIfAlreadySet1": [13, 10], "turntable2.cueOrJumpIfAlreadySet2": [13, 11], "turntable2.cueOrJumpIfAlreadySet3": [13, 12],
+    "turntable1.bpmSync": [13, 13], "turntable2.bpmSync": [13, 14],
+    "turntable3.bpmSync": [13, 15], "turntable4.bpmSync": [13, 16],
+    "turntable1.loadNextTrack": [13, 17], "turntable2.loadNextTrack": [13, 18],
+    "turntable1.autoLoopOnOff": [13, 19], "turntable2.autoLoopOnOff": [13, 20],
+    "turntable1.fx1Enabled": [14, 1], "turntable2.fx1Enabled": [14, 2],
+    "mixer.crossfade": [15, 1],
+    "mixer.lineVolume1": [15, 2], "mixer.lineVolume2": [15, 3],
+    "mixer.lineVolume3": [15, 4], "mixer.lineVolume4": [15, 5],
+    "turntable1.lowEQ": [15, 6], "turntable2.lowEQ": [15, 7],
+    "turntable1.filter": [15, 8], "turntable2.filter": [15, 9],
+    "turntable1.fx1WetDryValue": [15, 10], "turntable2.fx1WetDryValue": [15, 11]
+  };
+
+  const DEFAULT_BUTTONS = new Set(
+    Object.entries(DEFAULT_PRESETS).filter(([, [ch]]) => BUTTON_CHANNELS.includes(ch)).map(([k]) => k)
+  );
+
+  const NAMES = {
+    playPause: "Play/Pausa", cueOrJumpIfAlreadySetStart: "Cue", bpmSync: "Sync",
+    autoLoopOnOff: "Auto loop", loadNextTrack: "Cargar siguiente",
+    filter: "Filtro", lowEQ: "EQ graves", midEQ: "EQ medios", highEQ: "EQ agudos",
+    lineVolume1: "Volumen deck 1", lineVolume2: "Volumen deck 2",
+    lineVolume3: "Volumen deck 3", lineVolume4: "Volumen deck 4", crossfade: "Crossfader"
+  };
+
+  function pretty(key) {
+    const [scope, name = ""] = key.split(".");
+    let prefix = scope === "turntableSelected" ? "Deck activo"
+      : scope.startsWith("turntable") ? `Deck ${scope.slice(9)}`
+      : ({ mixer: "Mixer", musicLibrary: "Biblioteca", sampler: "Sampler" }[scope] || scope);
+    let m = name.match(/^fx(\d)(WetDryValue|ParameterValue|Enabled)$/);
+    if (m) {
+      const what = { WetDryValue: "mezcla", ParameterValue: "parámetro", Enabled: "on/off" }[m[2]];
+      return `${prefix} · FX${m[1]} ${what}`;
+    }
+    m = name.match(/^cueOrJumpIfAlreadySet(\d)$/);
+    if (m) return `${prefix} · Hot cue ${m[1]}`;
+    const nice = NAMES[name] || name.replace(/([a-z0-9])([A-Z])/g, "$1 $2");
+    return `${prefix} · ${nice}`;
+  }
+
+  // =========================================================================
+  // 2. APPLICATION STATE & STORAGE
+  // =========================================================================
+  const state = {
+    presets: { ...DEFAULT_PRESETS },
+    buttons: new Set(DEFAULT_BUTTONS),
+    actions: {}, // label -> key
+    byKey: {},   // key -> label
+    keyByCC: {}, // "ch,cc" -> key
+    cueCCDecks: {},
+    cfg: {
+      bpm: 120.0,
+      quant: 4,
+      tap_trigger: null,
+      down_trigger: null,
+      pad_triggers: {},
+      loop_triggers: {},
+      combos: [{ name: "Combo 1", trigger: null, steps: [], cycle: 0, repeat: 1, rows: [] }]
+    },
+    curCombo: 0,
+    selectedStep: null,
+    players: [],
+    rec: null,
+    liveActive: false,
+    liveTarget: null,
+    learnTarget: null,
+    triggerMap: {}
+  };
+
+  function loadStorage() {
+    try {
+      const raw = localStorage.getItem("cs32_studio_cfg");
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        Object.assign(state.cfg, parsed);
+        if (!state.cfg.combos?.length) {
+          state.cfg.combos = [{ name: "Combo 1", trigger: null, steps: [], cycle: 0, repeat: 1, rows: [] }];
+        }
+      }
+    } catch (e) { console.warn(e); }
+    state.cfg.combos.forEach(c => ensureIds(c.steps || (c.steps = [])));
+  }
+
+  function saveStorage() {
+    state.cfg.bpm = clock.bpm;
+    state.cfg.quant = Number(document.getElementById("quantSelect").value);
+    localStorage.setItem("cs32_studio_cfg", JSON.stringify(state.cfg));
+  }
+
+  function rebuildActionMaps() {
+    state.actions = {};
+    state.byKey = {};
+    state.keyByCC = {};
+    state.cueCCDecks = {};
+    for (const key of Object.keys(state.presets).sort()) {
+      const [ch, cc] = state.presets[key];
+      state.keyByCC[`${ch},${cc}`] = key;
+      let label = pretty(key);
+      if (state.actions[label]) label = `${label} [${key}]`;
+      state.actions[label] = key;
+      state.byKey[key] = label;
+
+      const m = key.match(/^turntable([1-4])\.cueOrJumpIfAlreadySet/);
+      if (m) state.cueCCDecks[`${ch},${cc}`] = Number(m[1]);
+    }
+    const rowSel = document.getElementById("rowActionSelect");
+    rowSel.innerHTML = Object.keys(state.actions).map(l => `<option value="${state.actions[l]}">${l}</option>`).join("");
+  }
+
+  function registerLiveCC(ch, cc) {
+    if (!BUTTON_CHANNELS.includes(ch) || cc < 0 || cc > 127) return null;
+    const key = `cs32.ch${ch}.cc${cc}`;
+    state.presets[key] = [ch, cc];
+    state.buttons.add(key);
+    if (!state.byKey[key]) {
+      const label = `Botón CS-32 [CH ${ch} · CC ${cc}]`;
+      state.actions[label] = key;
+      state.byKey[key] = label;
+      const rowSel = document.getElementById("rowActionSelect");
+      const opt = document.createElement("option");
+      opt.value = key; opt.textContent = label;
+      rowSel.appendChild(opt);
+    }
+    return key;
+  }
+
+  // =========================================================================
+  // 3. CLOCK & SEQUENCER ENGINE (Port of Clock & Player)
+  // =========================================================================
+  const clock = {
+    bpm: 120.0,
+    phase0: null,
+    offset: 0.0,
+    taps: [],
+    get spb() { return 60.0 / this.bpm; },
+    now() { return performance.now() / 1000; },
+    tap() {
+      const t = this.now();
+      if (this.taps.length && t - this.taps[this.taps.length - 1] > 2.0) this.taps = [];
+      this.taps = [...this.taps, t].slice(-8);
+      if (this.taps.length >= 2) {
+        const avg = (this.taps[this.taps.length - 1] - this.taps[0]) / (this.taps.length - 1);
+        this.bpm = Math.max(40, Math.min(220, Math.round((60 / avg) * 10) / 10));
+      }
+      return this.bpm;
+    },
+    markDownbeat() { this.phase0 = this.now(); },
+    timeOfBeat(beat) { return this.phase0 + this.offset + beat * this.spb; },
+    beatOfTime(t) { return (t - this.offset - this.phase0) / this.spb; },
+    setTempo(newBpm) {
+      const t = this.now();
+      newBpm = Math.max(40, Math.min(220, Number(newBpm)));
+      if (this.phase0 !== null) {
+        const b = (t - this.phase0) / this.spb;
+        this.bpm = newBpm;
+        this.phase0 = t - b * this.spb;
+      } else {
+        this.bpm = newBpm;
+      }
+    },
+    nextLaunch(unitBeats) {
+      const t = this.now();
+      if (!unitBeats || this.phase0 === null) return t;
+      const unit = unitBeats * this.spb;
+      const base = this.phase0 + this.offset;
+      const n = Math.ceil((t - base) / unit - 1e-9);
+      let launch = base + n * unit;
+      if (launch - t < 0.02) launch += unit;
+      return launch;
+    }
+  };
+
+  const pct = v => Math.max(0, Math.min(127, Math.round(Number(v) * 127 / 100)));
+
+  function ensureIds(steps) {
+    let maxId = steps.reduce((m, s) => Math.max(m, s.id || 0), 0);
+    steps.forEach(s => { if (!s.id) s.id = ++maxId; });
+  }
+
+  function stepStart(s) {
+    return (Number(s.bar || 1) - 1) * BEATS_PER_BAR + (Number(s.beat || 1) - 1);
+  }
+
+  function slotToBarBeat(slot) {
+    const bar = Math.floor(slot / BEATS_PER_BAR + 1e-9) + 1;
+    const rem = slot % BEATS_PER_BAR;
+    const beat = rem > 1e-9 ? Math.round((rem + 1) * 10000) / 10000 : 1.0;
+    return [bar, beat];
+  }
+
+  function snapSlot(pos, grid, cycle = null) {
+    let slot = Math.round(pos / grid) * grid;
+    let wrapped = false;
+    if (cycle && slot >= cycle - 1e-9) { slot -= cycle; wrapped = true; }
+    return [Math.max(0, Math.round(slot * 10000) / 10000), wrapped];
+  }
+
+  function compileSteps(steps) {
+    const ev = [];
+    steps.forEach((s, idx) => {
+      const pair = state.presets[s.key];
+      if (!pair) return;
+      const [ch, cc] = pair;
+      const start = stepStart(s);
+      const dur = Number(s.dur || 0) * BEATS_PER_BAR;
+      if (state.buttons.has(s.key)) {
+        if (dur > 0) {
+          const uid = s.id || idx;
+          ev.push({ beat: start, ch, cc, val: 127, tag: ["start", uid] });
+          ev.push({ beat: start + dur, ch, cc, val: 127, tag: ["end", uid] });
+        } else {
+          ev.push({ beat: start, ch, cc, val: 127 });
+        }
+      } else {
+        const v0 = Number(s.v0 ?? 0), v1 = Number(s.v1 ?? 100);
+        if (dur <= 0) {
+          ev.push({ beat: start, ch, cc, val: pct(v0) });
+        } else {
+          const n = Math.max(1, Math.round(dur * RAMP_RES));
+          let last = null;
+          for (let i = 0; i <= n; i++) {
+            const val = pct(v0 + (v1 - v0) * i / n);
+            if (val !== last) {
+              ev.push({ beat: start + dur * i / n, ch, cc, val });
+              last = val;
+            }
+          }
+        }
+      }
+    });
+    return ev.sort((a, b) => a.beat - b.beat);
+  }
+
+  function comboEvents(combo) {
+    const ev = compileSteps(combo.steps || []);
+    (combo.raw || []).forEach(([b, ch, cc, val]) => ev.push({ beat: Number(b), ch, cc, val }));
+    return ev.sort((a, b) => a.beat - b.beat);
+  }
+
+  function restoreList(steps) {
+    const out = new Map();
+    steps.forEach(s => {
+      if (state.presets[s.key] && !state.buttons.has(s.key) && s.restore != null) {
+        const [ch, cc] = state.presets[s.key];
+        out.set(`${ch},${cc}`, [ch, cc, pct(s.restore)]);
+      }
+    });
+    return [...out.values()];
+  }
+
+  function cycleBeats(combo, events) {
+    if (Number(combo.repeat ?? 1) === 1) return null;
+    const bars = Number(combo.cycle || 0);
+    if (bars > 0) return bars * BEATS_PER_BAR;
+    const end = Math.max(...events.map(e => e.beat), Number(combo.raw_bars || 0) * BEATS_PER_BAR, 0);
+    return Math.max(BEATS_PER_BAR, Math.ceil(end / BEATS_PER_BAR) * BEATS_PER_BAR);
+  }
+
+  class Player {
+    constructor(combo, events, t0, spb, cycle, repeats, restore) {
+      this.owner = combo;
+      this.events = events;
+      this.t0 = t0;
+      this.spb = spb;
+      this.cycle = cycle;
+      this.repeats = repeats;
+      this.restore = restore;
+      this.base = 0;
+      this.cursor = -1;
+      this.cycleCount = 0;
+      this.openEnds = new Map();
+      this.skipSet = new Set();
+      this.stopped = false;
+      this.done = false;
+    }
+    beatAt(t) { return (t - this.t0) / this.spb; }
+    beatNow() { return this.beatAt(clock.now()); }
+    timeOf(beat) { return this.t0 + beat * this.spb; }
+    stop() {
+      if (this.done) return;
+      this.stopped = true;
+      this.done = true;
+      this.openEnds.forEach(([ch, cc]) => sendMidi(ch, cc, 127));
+      this.restore.forEach(([ch, cc, val]) => sendMidi(ch, cc, val));
+    }
+    tick(now) {
+      if (this.done) return;
+      const due = this.events.filter(e => e.beat > this.cursor + 1e-9 && this.timeOf(this.base + e.beat) <= now + 0.002);
+      for (const e of due) {
+        const eid = `${e.beat.toFixed(4)},${e.ch},${e.cc}`;
+        if (this.skipSet.has(eid)) {
+          this.skipSet.delete(eid);
+        } else {
+          sendMidi(e.ch, e.cc, e.val);
+          if (e.tag) {
+            if (e.tag[0] === "start") this.openEnds.set(e.tag[1], [e.ch, e.cc]);
+            else this.openEnds.delete(e.tag[1]);
+          }
+        }
+        this.cursor = Math.max(this.cursor, e.beat);
+      }
+      const nextEv = this.events.find(e => e.beat > this.cursor + 1e-9);
+      if (!nextEv) {
+        if (!this.cycle) {
+          this.done = true;
+          this.restore.forEach(([ch, cc, val]) => sendMidi(ch, cc, val));
+          return;
+        }
+        if (now >= this.timeOf(this.base + this.cycle)) {
+          this.cycleCount++;
+          if (this.repeats && this.cycleCount >= this.repeats) {
+            this.done = true;
+            this.restore.forEach(([ch, cc, val]) => sendMidi(ch, cc, val));
+            return;
+          }
+          this.base += this.cycle;
+          this.cursor = -1;
+        }
+      }
+    }
+  }
+
+  // =========================================================================
+  // 4. WEB MIDI & WEB SERIAL HARDWARE BRIDGE
+  // =========================================================================
+  let midiAccess = null;
+  let midiOut = null;
+  let serialPort = null;
+
+  async function initMidi() {
+    const sel = document.getElementById("midiOutSelect");
+    if (!navigator.requestMIDIAccess) {
+      sel.innerHTML = `<option value="">Web MIDI no soportado (usa Chrome/Edge)</option>`;
+      return;
+    }
+    try {
+      midiAccess = await navigator.requestMIDIAccess();
+      const refresh = () => {
+        const prev = sel.value;
+        const outs = [...midiAccess.outputs.values()];
+        sel.innerHTML = outs.length
+          ? outs.map(o => `<option value="${o.id}">${o.name}</option>`).join("")
+          : `<option value="">(Abre loopMIDI o IAC Driver y pulsa ↻)</option>`;
+        if (prev && outs.some(o => o.id === prev)) sel.value = prev;
+        else {
+          const cs = outs.find(o => o.name.toLowerCase().includes("cs32"));
+          if (cs) sel.value = cs.id;
+        }
+        midiOut = midiAccess.outputs.get(sel.value) || null;
+      };
+      refresh();
+      midiAccess.onstatechange = refresh;
+      sel.onchange = () => { midiOut = midiAccess.outputs.get(sel.value) || null; };
+    } catch (e) {
+      sel.innerHTML = `<option value="">Permiso MIDI denegado</option>`;
+    }
+  }
+
+  function sendRawCC(ch, cc, val) {
+    if (!midiOut) return;
+    midiOut.send([0xB0 | (ch & 0x0F), cc & 0x7F, val & 0x7F]);
+  }
+
+  function sendCrossfaderForCue(ch, cc) {
+    const deck = state.cueCCDecks[`${ch},${cc}`];
+    if (!deck || !state.presets["mixer.crossfade"]) return;
+    const [cfCh, cfCc] = state.presets["mixer.crossfade"];
+    if (cfCh === ch && cfCc === cc) return;
+    sendRawCC(cfCh, cfCc, (deck === 2 || deck === 4) ? 127 : 0);
+  }
+
+  function sendMidi(ch, cc, val) {
+    sendCrossfaderForCue(ch, cc);
+    sendRawCC(ch, cc, val);
+  }
+
+  async function connectSerial() {
+    if (!navigator.serial) {
+      setStatus("Tu navegador no soporta Web Serial. Usa Google Chrome o Microsoft Edge.");
+      return;
+    }
+    try {
+      serialPort = await navigator.serial.requestPort();
+      await serialPort.open({ baudRate: 38400 });
+      document.getElementById("serialStatus").textContent = "Conectado (38400)";
+      document.getElementById("serialStatus").classList.add("ok");
+      setStatus("CS-32 conectado por Web Serial.");
+      readSerialLoop();
+    } catch (e) {
+      setStatus("No se abrió el puerto serie: " + e.message);
+    }
+  }
+
+  async function readSerialLoop() {
+    const reader = serialPort.readable.getReader();
+    let status = 0, dataBytes = [];
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        for (const byte of value) {
+          if (byte & 0x80) {
+            if (byte < 0xF0) { status = byte; dataBytes = []; }
+          } else if (status) {
+            dataBytes.push(byte);
+            const kind = status & 0xF0;
+            const need = (kind === 0xC0 || kind === 0xD0) ? 1 : 2;
+            if (dataBytes.length === need) {
+              if (kind === 0xB0) handleIncomingCC(status & 0x0F, dataBytes[0], dataBytes[1]);
+              dataBytes = [];
+            }
+          }
+        }
+      }
+    } catch (e) {
+      document.getElementById("serialStatus").textContent = "Desconectado";
+      document.getElementById("serialStatus").classList.remove("ok");
+      setStatus("CS-32 desconectado.");
+    } finally {
+      reader.releaseLock();
+    }
+  }
+
+  function handleIncomingCC(ch, cc, val) {
+    const keyStr = `${ch},${cc}`;
+    if (state.rec) state.rec.ev.push([clock.now(), ch, cc, val]);
+
+    if (state.learnTarget && ch !== 15) {
+      onLearned([ch, cc]);
+      return;
+    }
+
+    sendCrossfaderForCue(ch, cc);
+
+    let liveHandled = false;
+    if (state.liveActive && BUTTON_CHANNELS.includes(ch)) {
+      const liveKey = registerLiveCC(ch, cc);
+      const player = state.players.find(p => p.owner === state.liveTarget && !p.done);
+      if (liveKey && player) {
+        const rel = player.beatNow();
+        const pos = rel < 0 ? 0 : (player.cycle ? rel % player.cycle : rel);
+        const grid = Number(document.getElementById("gridSelect").value);
+        const [slot] = snapSlot(pos, grid, player.cycle);
+        const combo = state.liveTarget;
+        const idx = combo.steps.findIndex(s => s.key === liveKey && Math.abs(stepStart(s) - slot) <= 1e-3);
+        if (idx >= 0) {
+          combo.steps.splice(idx, 1);
+          liveHandled = true;
+          stepsChanged(combo);
+          return; // al quitar, no reenviar a djay
+        } else {
+          const [bar, beat] = slotToBarBeat(slot);
+          combo.steps.push({ key: liveKey, bar, beat, dur: 0 });
+          player.skipSet.add(`${slot.toFixed(4)},${ch},${cc}`);
+          liveHandled = true;
+          stepsChanged(combo);
+        }
+      }
+    }
+
+    if (state.triggerMap[keyStr] && !liveHandled) {
+      const [what, idx] = state.triggerMap[keyStr];
+      if (what === "combo") fireCombo(state.cfg.combos[idx]);
+      else if (what === "tap") doTap();
+      else if (what === "down") doDownbeat();
+      else if (what === "pad") triggerPad(idx, val > 0);
+      else if (what === "loop") loopCycle(idx);
+      return;
+    }
+
+    // Toggle fix para botones en canales 13/14
+    if (BUTTON_CHANNELS.includes(ch) && val === 0) sendRawCC(ch, cc, 127);
+    sendRawCC(ch, cc, val);
+  }
+
+  // =========================================================================
+  // 5. SCRATCH TEMPLATES & DJ ROUTINES (Port exacto de Python)
+  // =========================================================================
+  const SCRATCH_TEMPLATES = {
+    "Transformer 1/8": Array.from({ length: 8 }, (_, k) => [[k * 0.5, true], [k * 0.5 + 0.25, false]]).flat(),
+    "Transformer 1/16": Array.from({ length: 16 }, (_, k) => [[k * 0.25, true], [k * 0.25 + 0.125, false]]).flat(),
+    "Stab": [0, 1, 2, 3].map(k => [[k, true], [k + 0.125, false]]).flat(),
+    "Flare 1 click": [0, 2].map(k => [[k, true], [k + 0.35, false], [k + 0.45, true], [k + 0.9, false]]).flat(),
+    "Flare 2 clicks": [0, 2].map(k => [[k, true], [k + 0.25, false], [k + 0.33, true], [k + 0.5, false], [k + 0.58, true], [k + 0.9, false]]).flat(),
+    "Chirp": [0, 2].map(k => [[k, true], [k + 0.5, false], [k + 1.5, true], [k + 1.9, false]]).flat()
+  };
+
+  function generateRoutine(choice) {
+    if (choice === "juggle") {
+      const pat = [0,0,0,0,0,0,1,4,0,0,0,0,2,4,3,4, 0,0,0,0,0,0,1,2,4,4,0,0,0,0,0,0];
+      const steps = [];
+      let prev = null;
+      pat.forEach((act, i) => {
+        const [bar, beat] = slotToBarBeat(i * 0.25);
+        const v = act === 0 ? 0 : 100;
+        if (i === 0 || v !== prev) steps.push({ key: "mixer.crossfade", bar, beat, dur: 0, v0: v, v1: v, restore: 0 });
+        prev = v;
+        if ([1, 2, 3].includes(act)) steps.push({ key: `turntable2.cueOrJumpIfAlreadySet${act}`, bar, beat, dur: 0 });
+      });
+      return [{ name: "Beat Juggle (bucle)", trigger: null, steps, cycle: 2, repeat: 0, rows: [] }];
+    }
+    const isTechno = choice.startsWith("techno");
+    const split = choice.endsWith("split");
+    const hold = 8, trans = isTechno ? 8 : 4;
+    const total = 2 * hold + 2 * trans;
+    const steps = [
+      { key: "mixer.crossfade", bar: 1, beat: 1, dur: 0, v0: 0, v1: 0 },
+      { key: "turntable3.playPause", bar: 1, beat: 1, dur: 0 },
+      { key: "turntable3.bpmSync", bar: 1, beat: 1, dur: 0 },
+      { key: "turntable2.playPause", bar: hold + 1, beat: 1, dur: 0 },
+      { key: "mixer.crossfade", bar: hold + 1, beat: 1, dur: trans, v0: 0, v1: 100 },
+      { key: "turntable1.playPause", bar: hold + trans + 1, beat: 1, dur: 0 },
+      { key: "turntable1.loadNextTrack", bar: hold + trans + 1, beat: 1, dur: 0 },
+      { key: "mixer.crossfade", bar: 2 * hold + trans + 1, beat: 1, dur: trans, v0: 100, v1: 0 }
+    ];
+    if (!split) return [{ name: `Rutina ${isTechno ? "Techno" : "Jungle"}`, trigger: null, steps, cycle: total, repeat: 0, rows: [] }];
+    const phases = [["A", 0, hold], ["B", hold, hold + trans], ["C", hold + trans, 2 * hold + trans], ["D", 2 * hold + trans, total]];
+    return phases.map(([lbl, lo, hi]) => ({
+      name: `Rutina ${isTechno ? "Techno" : "Jungle"} · fase ${lbl}`,
+      trigger: null, cycle: hi - lo, repeat: 1, rows: [],
+      steps: steps.filter(s => s.bar - 1 >= lo && s.bar - 1 < hi).map(s => ({ ...s, bar: s.bar - lo }))
+    }));
+  }
+
+  // =========================================================================
+  // 6. WEB AUDIO ENGINE (Sampler & Live Looper)
+  // =========================================================================
+  const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  let micStream = null;
+  const masterGain = audioCtx.createGain();
+  masterGain.gain.value = 0.82;
+  masterGain.connect(audioCtx.destination);
+
+  const sampleBuffers = new Array(16).fill(null);
+  const sampleNames = new Array(16).fill(null);
+  const activePadSources = new Map();
+
+  async function enableMic() {
+    if (audioCtx.state === "suspended") await audioCtx.resume();
+    if (!micStream) {
+      micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      setStatus("Entrada de audio activada para grabar Pads y Loops.");
+    }
+    return micStream;
+  }
+
+  function triggerPad(n, down) {
+    const bankOffset = document.getElementById("sampleBank").value === "B" ? 8 : 0;
+    const idx = bankOffset + n;
+    const mode = document.getElementById("sampleMode").value;
+    if (mode !== "GATE" && !down) return;
+    if (!sampleBuffers[idx]) {
+      if (down) setStatus(`PAD ${n + 1}: carga o graba un audio primero.`);
+      return;
+    }
+    if (audioCtx.state === "suspended") audioCtx.resume();
+
+    if (!down && mode === "GATE") {
+      const src = activePadSources.get(idx);
+      if (src) { try { src.stop(); } catch {} activePadSources.delete(idx); }
+      return;
+    }
+    if (mode === "LOOP" && activePadSources.has(idx)) {
+      try { activePadSources.get(idx).stop(); } catch {}
+      activePadSources.delete(idx);
+      return;
+    }
+    if (activePadSources.has(idx)) {
+      try { activePadSources.get(idx).stop(); } catch {}
+    }
+
+    const launchBeats = Number(document.getElementById("sampleLaunch").value);
+    const delay = Math.max(0, clock.nextLaunch(launchBeats) - clock.now());
+    const src = audioCtx.createBufferSource();
+    src.buffer = sampleBuffers[idx];
+    src.loop = (mode === "LOOP");
+    src.connect(masterGain);
+    src.onended = () => activePadSources.delete(idx);
+    src.start(audioCtx.currentTime + delay);
+    activePadSources.set(idx, src);
+  }
+
+  // 5-Track Live Looper via MediaRecorder + AudioBuffer playback
+  const loopTracks = Array.from({ length: 5 }, (_, i) => ({
+    name: ["BASS FOUNDATION", "GUITAR / RIFF", "PERCUSSION", "TEXTURE / DRONE", "EXPERIMENTAL LAYER"][i],
+    status: "EMPTY", buffer: null, source: null, gain: audioCtx.createGain(), recorder: null
+  }));
+  loopTracks.forEach(t => t.gain.connect(masterGain));
+
+  async function loopRecord(i) {
+    const t = loopTracks[i];
+    if (t.status === "RECORDING") {
+      t.recorder.stop();
+      return;
+    }
+    const stream = await enableMic();
+    const chunks = [];
+    const rec = new MediaRecorder(stream);
+    t.recorder = rec;
+    t.status = "RECORDING";
+    renderLooper();
+    rec.ondataavailable = e => chunks.push(e.data);
+    rec.onstop = async () => {
+      const blob = new Blob(chunks, { type: rec.mimeType });
+      const arr = await blob.arrayBuffer();
+      t.buffer = await audioCtx.decodeAudioData(arr);
+      t.status = "STOPPED";
+      loopPlay(i);
+    };
+    const bars = Number(document.getElementById("loopBars").value);
+    const quant = Number(document.getElementById("loopQuant").value);
+    const waitMs = Math.max(0, (clock.nextLaunch(quant) - clock.now()) * 1000);
+    const durMs = bars * BEATS_PER_BAR * clock.spb * 1000;
+    setTimeout(() => {
+      if (t.status === "RECORDING") {
+        rec.start();
+        setTimeout(() => { if (rec.state === "recording") rec.stop(); }, durMs);
+      }
+    }, waitMs);
+  }
+
+  function loopPlay(i) {
+    const t = loopTracks[i];
+    if (!t.buffer) return;
+    loopStop(i);
+    const src = audioCtx.createBufferSource();
+    src.buffer = t.buffer;
+    src.loop = true;
+    src.connect(t.gain);
+    src.start();
+    t.source = src;
+    t.status = "PLAYING";
+    renderLooper();
+  }
+
+  function loopStop(i) {
+    const t = loopTracks[i];
+    if (t.source) { try { t.source.stop(); } catch {} t.source = null; }
+    if (t.buffer) t.status = "STOPPED";
+    renderLooper();
+  }
+
+  function loopCycle(i) {
+    const st = loopTracks[i].status;
+    if (st === "EMPTY" || st === "RECORDING") loopRecord(i);
+    else if (st === "PLAYING") loopStop(i);
+    else loopPlay(i);
+  }
+
+  // =========================================================================
+  // 7. UI RENDERING & EVENTS
+  // =========================================================================
+  const curCombo = () => state.cfg.combos[state.curCombo];
+  const setStatus = txt => { document.getElementById("statusText").textContent = txt; };
+
+  function rebuildTriggers() {
+    const m = {};
+    state.cfg.combos.forEach((c, i) => { if (c.trigger) m[c.trigger.join(",")] = ["combo", i]; });
+    if (state.cfg.tap_trigger) m[state.cfg.tap_trigger.join(",")] = ["tap", null];
+    if (state.cfg.down_trigger) m[state.cfg.down_trigger.join(",")] = ["down", null];
+    Object.entries(state.cfg.pad_triggers || {}).forEach(([n, t]) => { if (t) m[t.join(",")] = ["pad", Number(n)]; });
+    Object.entries(state.cfg.loop_triggers || {}).forEach(([n, t]) => { if (t) m[t.join(",")] = ["loop", Number(n)]; });
+    state.triggerMap = m;
+    const c = curCombo();
+    document.getElementById("comboTrigLbl").textContent = c?.trigger
+      ? `Disparador: CH ${c.trigger[0]}, CC ${c.trigger[1]}` : "Disparador: sin asignar";
+  }
+
+  function onLearned(pair) {
+    const target = state.learnTarget;
+    state.learnTarget = null;
+    const [kind, idx] = target;
+    if (kind === "combo") curCombo().trigger = pair;
+    else if (kind === "tap") state.cfg.tap_trigger = pair;
+    else if (kind === "down") state.cfg.down_trigger = pair;
+    else if (kind === "pad") (state.cfg.pad_triggers || (state.cfg.pad_triggers = {}))[idx] = pair;
+    else if (kind === "loop") (state.cfg.loop_triggers || (state.cfg.loop_triggers = {}))[idx] = pair;
+    rebuildTriggers();
+    renderPads();
+    renderLooper();
+    saveStorage();
+    setStatus(`Botón asignado: CH ${pair[0]}, CC ${pair[1]}.`);
+  }
+
+  function renderCombos() {
+    const list = document.getElementById("comboList");
+    list.innerHTML = state.cfg.combos.map((c, i) =>
+      `<div class="combo-item ${i === state.curCombo ? "selected" : ""}" data-idx="${i}">
+        <span>${c.name}</span><span>${c.steps.length}</span>
+      </div>`
+    ).join("");
+    list.querySelectorAll(".combo-item").forEach(el => {
+      el.onclick = () => { state.curCombo = Number(el.dataset.idx); selectCombo(); };
+    });
+  }
+
+  function selectCombo() {
+    const c = curCombo();
+    document.getElementById("comboName").value = c.name;
+    document.getElementById("repeatSelect").value = String(c.repeat ?? 1);
+    document.getElementById("cycleInput").value = String(c.cycle ?? 0);
+    document.getElementById("recStatus").textContent = c.raw?.length
+      ? `Grabación: ${c.raw.length} msgs (${c.raw_bars} comp.)` : "Sin grabación";
+    rebuildTriggers();
+    renderCombos();
+    renderSteps();
+    drawTimeline();
+  }
+
+  function renderSteps() {
+    const c = curCombo();
+    const tbody = document.getElementById("stepsBody");
+    tbody.innerHTML = c.steps.map((s, i) => {
+      const isBtn = state.buttons.has(s.key);
+      return `<tr data-idx="${i}" class="${i === state.selectedStep ? "selected" : ""}">
+        <td>${state.byKey[s.key] || pretty(s.key)}</td>
+        <td>${s.bar} · ${s.beat}</td>
+        <td>${s.dur}</td>
+        <td>${isBtn ? "—" : (s.v0 ?? 0)}</td>
+        <td>${isBtn ? "—" : (s.v1 ?? 100)}</td>
+      </tr>`;
+    }).join("");
+    tbody.querySelectorAll("tr").forEach(tr => {
+      tr.onclick = () => { state.selectedStep = Number(tr.dataset.idx); renderSteps(); };
+      tr.ondblclick = () => { state.selectedStep = Number(tr.dataset.idx); openStepDialog(c.steps[state.selectedStep]); };
+    });
+  }
+
+  function stepsChanged(combo = curCombo()) {
+    ensureIds(combo.steps);
+    if (combo === curCombo()) { renderCombos(); renderSteps(); drawTimeline(); }
+    saveStorage();
+    const ev = comboEvents(combo);
+    const cyc = cycleBeats(combo, ev);
+    const rest = restoreList(combo.steps);
+    state.players.filter(p => p.owner === combo && !p.done).forEach(p => {
+      p.events = ev;
+      if (cyc !== null) p.cycle = cyc;
+      p.restore = rest;
+    });
+  }
+
+  function fireCombo(combo, allowEmpty = false) {
+    ensureIds(combo.steps);
+    const ev = comboEvents(combo);
+    if (!ev.length && !allowEmpty) {
+      setStatus(`«${combo.name}» no tiene pasos válidos.`);
+      return;
+    }
+    const cyc = cycleBeats(combo, ev);
+    const running = state.players.filter(p => p.owner === combo && !p.done);
+    if (cyc && running.length) {
+      running.forEach(p => p.stop());
+      setStatus(`«${combo.name}» detenido.`);
+      return;
+    }
+    const quant = Number(document.getElementById("quantSelect").value);
+    const t0 = clock.nextLaunch(quant);
+    const p = new Player(combo, ev, t0, clock.spb, cyc, Number(combo.repeat ?? 1), restoreList(combo.steps));
+    state.players.push(p);
+    setStatus(`«${combo.name}» lanzado.`);
+  }
+
+  // Timeline Canvas Rendering & Interaction
+  function getTimelineGeo() {
+    const canvas = document.getElementById("timeline");
+    const c = curCombo();
+    const maxStep = Math.max(...c.steps.map(s => stepStart(s) + Number(s.dur || 0) * BEATS_PER_BAR),
+      Number(c.raw_bars || 0) * BEATS_PER_BAR, Number(c.cycle || 0) * BEATS_PER_BAR, 16);
+    const bars = Math.max(4, Math.ceil(maxStep / BEATS_PER_BAR));
+    const left = 190;
+    const pxBar = (canvas.width - left - 12) / bars;
+    const rows = [...new Set([...(c.rows || []), ...c.steps.map(s => s.key)])];
+    return { canvas, bars, left, pxBar, rows };
+  }
+
+  function drawTimeline() {
+    const canvas = document.getElementById("timeline");
+    const rect = canvas.parentElement.getBoundingClientRect();
+    canvas.width = Math.max(400, rect.width);
+    canvas.height = Math.max(190, rect.height);
+    const ctx = canvas.getContext("2d");
+    const { bars, left, pxBar, rows } = getTimelineGeo();
+    const grid = Number(document.getElementById("gridSelect").value);
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.font = "11px system-ui";
+
+    // Bars & Grid
+    for (let b = 0; b <= bars; b++) {
+      const x = left + b * pxBar;
+      ctx.strokeStyle = "#2d333d";
+      ctx.beginPath(); ctx.moveTo(x, 16); ctx.lineTo(x, canvas.height); ctx.stroke();
+      if (b < bars) {
+        ctx.fillStyle = "#8b949e";
+        ctx.fillText(String(b + 1), x + 4, 12);
+        for (let i = 1; i < BEATS_PER_BAR / grid; i++) {
+          const gx = left + (b + i * grid / BEATS_PER_BAR) * pxBar;
+          ctx.strokeStyle = (i * grid) % 1 ? "#181c22" : "#21262e";
+          ctx.beginPath(); ctx.moveTo(gx, 16); ctx.lineTo(gx, canvas.height); ctx.stroke();
+        }
+      }
+    }
+
+    // Rows
+    rows.forEach((key, ri) => {
+      const y = 24 + ri * 24;
+      ctx.fillStyle = "#c9d1d9";
+      ctx.fillText((state.byKey[key] || pretty(key)).slice(0, 26), 8, y + 12);
+      ctx.strokeStyle = "#1c2128";
+      ctx.beginPath(); ctx.moveTo(left, y + 20); ctx.lineTo(left + bars * pxBar, y + 20); ctx.stroke();
+    });
+
+    // Steps
+    const c = curCombo();
+    c.steps.forEach(s => {
+      const ri = rows.indexOf(s.key);
+      if (ri < 0) return;
+      const y = 24 + ri * 24;
+      const x0 = left + (stepStart(s) / BEATS_PER_BAR) * pxBar;
+      ctx.fillStyle = state.buttons.has(s.key) ? "#f59e0b" : "#3b82f6";
+      if (s.dur > 0) {
+        ctx.fillRect(x0, y + 2, s.dur * pxBar, 14);
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(x0, y + 1); ctx.lineTo(x0 + 6, y + 9); ctx.lineTo(x0, y + 17); ctx.lineTo(x0 - 6, y + 9);
+        ctx.fill();
+      }
+    });
+
+    // Cycle marker
+    const cyc = cycleBeats(c, comboEvents(c));
+    if (cyc) {
+      const xc = left + (cyc / BEATS_PER_BAR) * pxBar;
+      ctx.strokeStyle = "#10b981";
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath(); ctx.moveTo(xc, 14); ctx.lineTo(xc, canvas.height); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Playhead
+    const activePlayer = state.players.find(p => p.owner === c && !p.done) || state.players[state.players.length - 1];
+    if (activePlayer && !activePlayer.done) {
+      let beat = Math.max(0, activePlayer.beatNow());
+      if (activePlayer.cycle) beat %= activePlayer.cycle;
+      const xh = left + (beat / BEATS_PER_BAR) * pxBar;
+      ctx.strokeStyle = "#ef4444";
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(xh, 0); ctx.lineTo(xh, canvas.height); ctx.stroke();
+      ctx.lineWidth = 1;
+    }
+  }
+
+  document.getElementById("timeline").onclick = e => {
+    const rect = e.target.getBoundingClientRect();
+    const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+    const { bars, left, pxBar, rows } = getTimelineGeo();
+    const ri = Math.floor((my - 24) / 24);
+    if (ri < 0 || ri >= rows.length || mx < left || mx > left + bars * pxBar) return;
+    const key = rows[ri];
+    const beat = ((mx - left) / pxBar) * BEATS_PER_BAR;
+    const grid = Number(document.getElementById("gridSelect").value);
+    const [slot] = snapSlot(beat, grid);
+    const c = curCombo();
+    const hit = c.steps.findIndex(s => s.key === key && Math.abs(stepStart(s) - slot) <= 1e-3);
+    if (hit >= 0) {
+      c.steps.splice(hit, 1);
+    } else {
+      const [bar, bt] = slotToBarBeat(slot);
+      const val = Number(document.getElementById("paintVal").value || 100);
+      const step = { key, bar, beat: bt, dur: 0 };
+      if (!state.buttons.has(key)) { step.v0 = val; step.v1 = val; }
+      c.steps.push(step);
+    }
+    stepsChanged(c);
+  };
+
+  // Step Modal
+  let editingStep = null;
+  function openStepDialog(step = null) {
+    editingStep = step;
+    const dlg = document.getElementById("stepModal");
+    const sel = document.getElementById("dlgAction");
+    sel.innerHTML = Object.keys(state.actions).map(l => `<option value="${state.actions[l]}">${l}</option>`).join("");
+    const s = step || { key: Object.values(state.actions)[0], bar: 1, beat: 1, dur: 0, v0: 0, v1: 100 };
+    sel.value = s.key;
+    document.getElementById("dlgBar").value = s.bar;
+    document.getElementById("dlgBeat").value = s.beat;
+    document.getElementById("dlgDur").value = s.dur;
+    document.getElementById("dlgV0").value = s.v0 ?? 0;
+    document.getElementById("dlgV1").value = s.v1 ?? 100;
+    dlg.showModal();
+  }
+
+  document.getElementById("dlgCancel").onclick = () => document.getElementById("stepModal").close();
+  document.getElementById("dlgOk").onclick = () => {
+    const res = {
+      key: document.getElementById("dlgAction").value,
+      bar: Math.max(1, Number(document.getElementById("dlgBar").value)),
+      beat: Math.max(1, Math.min(4.99, Number(document.getElementById("dlgBeat").value))),
+      dur: Math.max(0, Number(document.getElementById("dlgDur").value)),
+      v0: Number(document.getElementById("dlgV0").value),
+      v1: Number(document.getElementById("dlgV1").value)
+    };
+    if (editingStep) Object.assign(editingStep, res);
+    else curCombo().steps.push(res);
+    document.getElementById("stepModal").close();
+    stepsChanged();
+  };
+
+  // Render Sampler & Looper
+  function renderPads() {
+    const bank = document.getElementById("sampleBank").value;
+    const base = bank === "B" ? 8 : 0;
+    const grid = document.getElementById("padGrid");
+    grid.innerHTML = Array.from({ length: 8 }, (_, i) => {
+      const trig = state.cfg.pad_triggers?.[i];
+      return `<div class="pad-card">
+        <div style="display:flex; justify-content:space-between; color:var(--muted); font-size:11px;">
+          <span>PAD 0${i + 1} · ${bank}</span>
+          <span>${trig ? `CH ${trig[0]} CC ${trig[1]}` : "Sin asignar"}</span>
+        </div>
+        <div class="pad-title">${sampleNames[base + i] || `SAMPLE ${i + 1}`}</div>
+        <div style="display:flex; flex-direction:column; gap:5px;">
+          <button class="primary pad-trig" data-n="${i}">▶ TRIGGER</button>
+          <div class="row-btns">
+            <button class="pad-load" data-n="${i}">＋ Cargar</button>
+            <button class="pad-learn" data-n="${i}">Aprender</button>
+          </div>
+          <input type="file" class="pad-file" data-n="${i}" accept="audio/*" hidden>
+        </div>
+      </div>`;
+    }).join("");
+
+    grid.querySelectorAll(".pad-trig").forEach(b => {
+      const n = Number(b.dataset.n);
+      b.onmousedown = () => triggerPad(n, true);
+      b.onmouseup = () => triggerPad(n, false);
+    });
+    grid.querySelectorAll(".pad-load").forEach(b => {
+      b.onclick = () => grid.querySelector(`.pad-file[data-n="${b.dataset.n}"]`).click();
+    });
+    grid.querySelectorAll(".pad-file").forEach(inp => {
+      inp.onchange = async e => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const arr = await file.arrayBuffer();
+        const idx = base + Number(inp.dataset.n);
+        sampleBuffers[idx] = await audioCtx.decodeAudioData(arr);
+        sampleNames[idx] = file.name.slice(0, 22);
+        renderPads();
+      };
+    });
+    grid.querySelectorAll(".pad-learn").forEach(b => {
+      b.onclick = () => { state.learnTarget = ["pad", Number(b.dataset.n)]; setStatus("Pulsa un botón del CS-32 para el Pad..."); };
+    });
+  }
+
+  function renderLooper() {
+    const wrap = document.getElementById("looperList");
+    wrap.innerHTML = loopTracks.map((t, i) => {
+      const trig = state.cfg.loop_triggers?.[i];
+      return `<div class="loop-row">
+        <strong style="width:170px;">0${i + 1} · ${t.name}</strong>
+        <span class="badge ${t.status === "PLAYING" ? "ok" : ""}" style="width:90px; text-align:center;">${t.status}</span>
+        <button class="loop-rec ${t.status === "RECORDING" ? "rec-active" : ""}" data-i="${i}">● REC</button>
+        <button class="loop-play" data-i="${i}">▶ PLAY</button>
+        <button class="loop-stop" data-i="${i}">■ STOP</button>
+        <button class="loop-learn" data-i="${i}">Aprender</button>
+        <span style="color:var(--muted); font-size:11px;">${trig ? `CH ${trig[0]} CC ${trig[1]}` : ""}</span>
+      </div>`;
+    }).join("");
+    wrap.querySelectorAll(".loop-rec").forEach(b => b.onclick = () => loopRecord(Number(b.dataset.i)));
+    wrap.querySelectorAll(".loop-play").forEach(b => b.onclick = () => loopPlay(Number(b.dataset.i)));
+    wrap.querySelectorAll(".loop-stop").forEach(b => b.onclick = () => loopStop(Number(b.dataset.i)));
+    wrap.querySelectorAll(".loop-learn").forEach(b => {
+      b.onclick = () => { state.learnTarget = ["loop", Number(b.dataset.i)]; setStatus("Pulsa un botón del CS-32 para esta pista..."); };
+    });
+  }
+
+  // =========================================================================
+  // 8. WIRING ALL BUTTONS & MAIN ANIMATION LOOP
+  // =========================================================================
+  function doTap() {
+    const b = clock.tap();
+    document.getElementById("bpmInput").value = b;
+    saveStorage();
+  }
+  function doDownbeat() {
+    clock.markDownbeat();
+    setStatus("Compás 1 marcado.");
+  }
+
+  document.getElementById("btnSerial").onclick = connectSerial;
+  document.getElementById("btnRefreshMidi").onclick = initMidi;
+  document.getElementById("bpmInput").onchange = e => { clock.setTempo(e.target.value); saveStorage(); };
+  document.getElementById("btnTap").onclick = doTap;
+  document.getElementById("btnDownbeat").onclick = doDownbeat;
+  document.getElementById("btnLearnTap").onclick = () => { state.learnTarget = ["tap", null]; setStatus("Pulsa botón CS-32 para TAP..."); };
+  document.getElementById("btnLearnDown").onclick = () => { state.learnTarget = ["down", null]; setStatus("Pulsa botón CS-32 para Compás 1..."); };
+  document.getElementById("offsetInput").onchange = e => { clock.offset = Number(e.target.value) / 1000; };
+  document.getElementById("quantSelect").onchange = saveStorage;
+
+  // Tabs
+  document.querySelectorAll(".tab").forEach(tab => {
+    tab.onclick = () => {
+      document.querySelectorAll(".tab, .view").forEach(el => el.classList.remove("active"));
+      tab.classList.add("active");
+      document.getElementById(`view-${tab.dataset.tab}`).classList.add("active");
+      if (tab.dataset.tab === "seq") drawTimeline();
+    };
+  });
+
+  // Combo CRUD & JSON Import/Export
+  document.getElementById("comboName").oninput = e => { curCombo().name = e.target.value || "Combo"; renderCombos(); saveStorage(); };
+  document.getElementById("btnNewCombo").onclick = () => {
+    state.cfg.combos.push({ name: `Combo ${state.cfg.combos.length + 1}`, trigger: null, steps: [], cycle: 0, repeat: 1, rows: [] });
+    state.curCombo = state.cfg.combos.length - 1;
+    selectCombo(); saveStorage();
+  };
+  document.getElementById("btnDupCombo").onclick = () => {
+    const copy = JSON.parse(JSON.stringify(curCombo()));
+    copy.name += " (copia)"; copy.trigger = null;
+    state.cfg.combos.push(copy);
+    state.curCombo = state.cfg.combos.length - 1;
+    selectCombo(); saveStorage();
+  };
+  document.getElementById("btnDelCombo").onclick = () => {
+    if (state.cfg.combos.length <= 1) { curCombo().steps = []; curCombo().trigger = null; }
+    else { state.cfg.combos.splice(state.curCombo, 1); state.curCombo = Math.max(0, state.curCombo - 1); }
+    selectCombo(); saveStorage();
+  };
+
+  function downloadFile(filename, content, type = "application/json") {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([content], { type }));
+    a.download = filename; a.click();
+  }
+
+  document.getElementById("btnExportOneJson").onclick = () => {
+    const c = curCombo();
+    downloadFile(`${c.name.replace(/\W+/g, "_")}.json`, JSON.stringify({ format: "cs32-studio-combos", version: 1, bpm: clock.bpm, combos: [c] }, null, 2));
+  };
+  document.getElementById("btnExportAllJson").onclick = () => {
+    downloadFile("CS32_combos.json", JSON.stringify({ format: "cs32-studio-combos", version: 1, bpm: clock.bpm, combos: state.cfg.combos }, null, 2));
+  };
+  document.getElementById("btnImportJson").onclick = () => document.getElementById("fileImportJson").click();
+  document.getElementById("fileImportJson").onchange = async e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      const list = Array.isArray(data) ? data : (data.combos || [data]);
+      list.forEach(c => { ensureIds(c.steps || (c.steps = [])); state.cfg.combos.push(c); });
+      state.curCombo = state.cfg.combos.length - list.length;
+      selectCombo(); saveStorage();
+      setStatus(`Importados ${list.length} combo(s) desde JSON.`);
+    } catch (err) { alert("JSON no válido: " + err.message); }
+  };
+
+  // DJay Mapping Loader (.djayMidiMapping plist XML or JSON)
+  document.getElementById("btnLoadMapping").onclick = () => document.getElementById("fileMapping").click();
+  document.getElementById("fileMapping").onchange = async e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const text = await file.text();
+    try {
+      let controls = [];
+      if (text.trim().startsWith("{")) {
+        controls = JSON.parse(text).controls || [];
+      } else {
+        const doc = new DOMParser().parseFromString(text, "text/xml");
+        doc.querySelectorAll("array > dict").forEach(dict => {
+          const obj = {};
+          const keys = dict.querySelectorAll(":scope > key");
+          keys.forEach(k => {
+            const valEl = k.nextElementSibling;
+            obj[k.textContent] = valEl.tagName === "integer" ? Number(valEl.textContent) : valEl.textContent;
+          });
+          if (obj.keyPath) controls.push(obj);
+        });
+      }
+      const newPresets = {}, newButtons = new Set();
+      controls.forEach(c => {
+        if (c.keyPath && c.midiChannel != null && c.midiData != null) {
+          newPresets[c.keyPath] = [Number(c.midiChannel), Number(c.midiData)];
+          if (c.controlType === "button") newButtons.add(c.keyPath);
+        }
+      });
+      if (Object.keys(newPresets).length) {
+        state.presets = newPresets;
+        state.buttons = newButtons;
+        rebuildActionMaps();
+        selectCombo();
+        setStatus(`Mapeo cargado: ${Object.keys(newPresets).length} funciones.`);
+      }
+    } catch (err) { alert("Error al leer mapeo: " + err.message); }
+  };
+
+  // Playback & Editing Controls
+  document.getElementById("btnFire").onclick = () => fireCombo(curCombo());
+  document.getElementById("btnStopAll").onclick = () => {
+    state.players.forEach(p => p.stop());
+    state.players = [];
+    state.liveActive = false;
+    document.getElementById("chkLive").checked = false;
+    setStatus("Todo detenido.");
+  };
+  document.getElementById("btnCrossfadeDeck").onclick = () => {
+    const pair = state.presets["mixer.crossfade"];
+    if (pair) sendMidi(pair[0], pair[1], 0);
+  };
+  document.getElementById("btnLearnCombo").onclick = () => { state.learnTarget = ["combo", state.curCombo]; setStatus("Pulsa un botón del CS-32 para disparar este combo..."); };
+  document.getElementById("btnClearTrig").onclick = () => { curCombo().trigger = null; rebuildTriggers(); saveStorage(); };
+  document.getElementById("repeatSelect").onchange = e => { curCombo().repeat = Number(e.target.value); stepsChanged(); };
+  document.getElementById("cycleInput").onchange = e => { curCombo().cycle = Number(e.target.value); stepsChanged(); };
+
+  document.getElementById("btnAddStep").onclick = () => openStepDialog(null);
+  document.getElementById("btnEditStep").onclick = () => { if (state.selectedStep != null) openStepDialog(curCombo().steps[state.selectedStep]); };
+  document.getElementById("btnDelStep").onclick = () => {
+    if (state.selectedStep != null) { curCombo().steps.splice(state.selectedStep, 1); state.selectedStep = null; stepsChanged(); }
+  };
+
+  // Templates & Routines
+  const tplSel = document.getElementById("tplSelect");
+  tplSel.innerHTML = Object.keys(SCRATCH_TEMPLATES).map(k => `<option value="${k}">${k}</option>`).join("");
+  document.getElementById("btnAddTpl").onclick = () => {
+    const name = tplSel.value;
+    const deck = Number(document.getElementById("tplDeck").value);
+    const via = document.getElementById("tplVia").value;
+    const key = via === "crossfader" ? "mixer.crossfade" : `mixer.lineVolume${deck}`;
+    const [openV, closeV] = via === "crossfader" ? (deck === 1 ? [0, 100] : [100, 0]) : [100, 0];
+    SCRATCH_TEMPLATES[name].forEach(([beat, isOpen]) => {
+      const [bar, bt] = slotToBarBeat(beat);
+      const v = isOpen ? openV : closeV;
+      curCombo().steps.push({ key, bar, beat: bt, dur: 0, v0: v, v1: v, restore: openV });
+    });
+    stepsChanged();
+  };
+
+  document.getElementById("btnAddRoutine").onclick = () => {
+    const added = generateRoutine(document.getElementById("routineSelect").value);
+    added.forEach(c => { ensureIds(c.steps); state.cfg.combos.push(c); });
+    state.curCombo = state.cfg.combos.length - added.length;
+    selectCombo(); saveStorage();
+  };
+
+  document.getElementById("btnAddRow").onclick = () => {
+    const key = document.getElementById("rowActionSelect").value;
+    const c = curCombo();
+    if (!c.rows) c.rows = [];
+    if (!c.rows.includes(key)) c.rows.push(key);
+    drawTimeline(); saveStorage();
+  };
+
+  document.getElementById("chkLive").onchange = e => {
+    state.liveActive = e.target.checked;
+    if (state.liveActive) {
+      const c = curCombo();
+      state.liveTarget = c;
+      c.repeat = 0;
+      if (!c.cycle && !c.steps.length) c.cycle = 4;
+      selectCombo();
+      if (!state.players.some(p => p.owner === c && !p.done)) fireCombo(c, true);
+      setStatus("MODO EN VIVO ACTIVO: pulsa botones del CS-32 para grabar en la rejilla.");
+    }
+  };
+
+  // Raw CC Recording
+  document.getElementById("btnRecToggle").onclick = () => {
+    if (state.rec) {
+      const r = state.rec; state.rec = null;
+      document.getElementById("btnRecToggle").textContent = "● Grabar faders/rueda";
+      const raw = r.ev.map(([t, ch, cc, val]) => [(t - r.t0) / clock.spb, ch, cc, val])
+        .filter(([b]) => b >= 0 && b < r.bars * BEATS_PER_BAR);
+      const c = curCombo();
+      c.raw = raw; c.raw_bars = r.bars;
+      selectCombo(); saveStorage();
+      return;
+    }
+    const bars = Number(document.getElementById("recBars").value || 2);
+    const t0 = clock.phase0 !== null ? clock.nextLaunch(4) : clock.now();
+    state.rec = { t0, bars, ev: [] };
+    document.getElementById("btnRecToggle").textContent = "■ Parar grabación";
+    setStatus(`Grabando ${bars} compases desde el próximo compás 1...`);
+  };
+  document.getElementById("btnRecClear").onclick = () => { delete curCombo().raw; delete curCombo().raw_bars; selectCombo(); saveStorage(); };
+
+  // Sampler & Looper Controls
+  document.getElementById("sampleBank").onchange = renderPads;
+  document.getElementById("sampleMaster").oninput = e => { masterGain.gain.value = Number(e.target.value) / 100; };
+  document.getElementById("btnEnableMic").onclick = enableMic;
+  document.getElementById("btnEnableMicLooper").onclick = enableMic;
+  document.getElementById("btnLoopPlayAll").onclick = () => loopTracks.forEach((_, i) => loopPlay(i));
+  document.getElementById("btnLoopStopAll").onclick = () => loopTracks.forEach((_, i) => loopStop(i));
+
+  // Main Engine Loop (~60fps UI + ~4ms precision scheduler)
+  setInterval(() => {
+    const now = clock.now();
+    state.players.forEach(p => p.tick(now));
+    state.players = state.players.filter(p => !p.done);
+    if (state.rec && now > state.rec.t0 + state.rec.bars * BEATS_PER_BAR * clock.spb) {
+      document.getElementById("btnRecToggle").click();
+    }
+  }, 4);
+
+  function uiLoop() {
+    drawTimeline();
+    const beatStr = clock.phase0 !== null ? `Beat ${(clock.beatOfTime(clock.now()) % 4 + 1).toFixed(1)}` : "sin marcar";
+    document.getElementById("clockReadout").textContent = `${clock.bpm.toFixed(1)} BPM · Fase: ${beatStr}`;
+    requestAnimationFrame(uiLoop);
+  }
+
+  // Boot
+  loadStorage();
+  clock.bpm = state.cfg.bpm || 120;
+  document.getElementById("bpmInput").value = clock.bpm;
+  document.getElementById("quantSelect").value = String(state.cfg.quant ?? 4);
+  rebuildActionMaps();
+  initMidi();
+  selectCombo();
+  renderPads();
+  renderLooper();
+  uiLoop();
+})();
+</script>
+</body>
+</html>
